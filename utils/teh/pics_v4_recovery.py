@@ -28,8 +28,12 @@ def approved_code_hashes(found, *, mode):
         return dict(found)
     import os
     profile = os.environ.get('PICS_V4_TRANSFER_PROFILE', 'main').strip().lower()
-    # Seed-1/seed-2 ablations are not under the main recovery attestation map.
-    if profile in {'seed1', 'llmseed1', 'seed-1', 'seed2', 'llmseed2', 'seed-2'}:
+    # Seed-1/seed-2 / desc / biased_p0 ablations are not under the main recovery attestation map.
+    if profile in {
+        'seed1', 'llmseed1', 'seed-1', 'seed2', 'llmseed2', 'seed-2',
+        'desc', 'description', 'description_based', 'desc-source',
+        'biased_p0', 'biased-p0', 'init_variant', 'action0_bias', 'action0-bias',
+    }:
         raise RuntimeError('method code changed after CPU preflight')
     if mode != 'transfer_based_only' or not CONFIG.is_file():
         raise RuntimeError('method code changed after CPU preflight')
@@ -54,7 +58,8 @@ def approved_code_hashes(found, *, mode):
 
 def method_identity_hashes(current, *, mode):
     # Recovery attestation is only for the eight main transfer recoveries.
-    # Seed-1/seed-2 ablations use live method hashes (same procedure, separate outputs).
+    # Seed-1/seed-2 / desc / biased_p0 ablations use live method hashes
+    # (same procedure, separate outputs).
     import os
     profile = os.environ.get('PICS_V4_TRANSFER_PROFILE', 'main').strip().lower()
     if mode == 'transfer_based_only' and CONFIG.is_file() and profile in {'', 'main', 'official'}:

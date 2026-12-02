@@ -58,6 +58,22 @@ DESC_PINS = REPO / (
     'description_based_source_selection/run_v1/profile_pins.json'
 )
 DESC_SELECTOR = 'description_based_v1'
+# Biased-P0 / initial-program variant (optional profile; main freeze untouched).
+# Keeps the frozen Occurrence-EB target→source pairings (MAIN_MAP); only artifacts
+# point at newly generated biased-seed target-only populations.
+# SHAs stay empty until prepare_artifacts.py seals run_v1/profile_pins.json.
+BIASED_P0_MAP = MAIN_MAP
+BIASED_P0_MAP_SHA = MAIN_MAP_SHA
+BIASED_P0_ARTIFACTS = REPO / (
+    'analysis_2026Sep/2026Nov/Nov21_rebuttal/additional_exps/'
+    'initial_program_variant/run_v1/pics_v4_biased_p0_sources.json'
+)
+BIASED_P0_ARTIFACTS_SHA = ''
+BIASED_P0_PINS = REPO / (
+    'analysis_2026Sep/2026Nov/Nov21_rebuttal/additional_exps/'
+    'initial_program_variant/run_v1/profile_pins.json'
+)
+BIASED_P0_SEED_VARIANT = 'action0_bias09_v1'
 KINDS = {m: 'pics_v4_' + m for m in ('target_only', 'transfer_based_only', 'official_gate')}
 _identity: dict[str, Any] | None = None
 _suffix = ''
@@ -76,6 +92,14 @@ def _load_desc_pins() -> tuple[str, str]:
     map_sha = str(pins.get('map_sha256') or DESC_MAP_SHA)
     art_sha = str(pins.get('artifacts_sha256') or DESC_ARTIFACTS_SHA)
     return map_sha, art_sha
+
+
+def _load_biased_p0_pins() -> str:
+    """Optional sealed artifacts pin; empty until biased target-only pops + prepare."""
+    if not BIASED_P0_PINS.is_file():
+        return BIASED_P0_ARTIFACTS_SHA
+    pins = json.loads(BIASED_P0_PINS.read_text(encoding='utf-8'))
+    return str(pins.get('artifacts_sha256') or BIASED_P0_ARTIFACTS_SHA)
 
 
 def apply_transfer_profile(profile: str | None = None) -> str:
@@ -113,6 +137,21 @@ def apply_transfer_profile(profile: str | None = None) -> str:
             )
         MAP, MAP_SHA, ARTIFACTS, ARTIFACTS_SHA, TRANSFER_PROFILE = (
             DESC_MAP, map_sha, DESC_ARTIFACTS, art_sha, 'desc'
+        )
+    elif name in {'biased_p0', 'biased-p0', 'init_variant', 'action0_bias', 'action0-bias'}:
+        art_sha = _load_biased_p0_pins()
+        missing = [str(p) for p in (BIASED_P0_ARTIFACTS,) if not p.is_file()]
+        if missing or not art_sha:
+            raise RuntimeError(
+                'biased_p0 transfer prerequisites incomplete: need biased-seed '
+                'target-only populations, pics_v4_biased_p0_sources.json, and sealed '
+                'profile_pins.json. Missing/unpinned: '
+                + ', '.join(missing or ['BIASED_P0 artifacts SHA pin'])
+            )
+        if sha(BIASED_P0_MAP) != BIASED_P0_MAP_SHA:
+            raise RuntimeError('biased_p0 keeps the frozen main Occurrence-EB map; map SHA mismatch')
+        MAP, MAP_SHA, ARTIFACTS, ARTIFACTS_SHA, TRANSFER_PROFILE = (
+            BIASED_P0_MAP, BIASED_P0_MAP_SHA, BIASED_P0_ARTIFACTS, art_sha, 'biased_p0'
         )
     else:
         raise RuntimeError(f'unknown PICS_V4_TRANSFER_PROFILE={name}')
@@ -279,6 +318,36 @@ def load_config(config_path=None):
     return FrozenTransferConfig(MAP, selector, sources, entries, runs)
 
 
+def maybe_install_frozen_target_infer_prompt(prompts_dir, dataset_alias: str) -> bool:
+    """Desc-only: pin run infer prompt to official target-only bytes.
+
+    Current ``apply_pics_v4_prompt_body`` spacing drifted vs Oct-4 official
+    frozen prompts. Seed1/seed2 / init-variant jobs keep regenerating under
+    that drift and must not be changed. Description-based transfer reuses
+    official target-only cohorts, so install those frozen infer bytes instead.
+    No-op unless ``PICS_V4_TRANSFER_PROFILE=desc``.
+    """
+    apply_transfer_profile()
+    if TRANSFER_PROFILE != 'desc':
+        return False
+    from utils.teh.pics_v4 import using_pics_v4
+
+    if not using_pics_v4():
+        return False
+    frozen = target_run(str(dataset_alias)) / 'prompts' / 'infer_single_choice.txt'
+    if not frozen.is_file():
+        raise FileNotFoundError(f'desc profile missing frozen target infer prompt: {frozen}')
+    dest = Path(prompts_dir) / 'infer_single_choice.txt'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(frozen.read_bytes())
+    print(
+        f'[TEH] desc profile: installed frozen official target infer prompt '
+        f'({sha(frozen)[:12]}…) -> {dest}',
+        flush=True,
+    )
+    return True
+
+
 def configure_identity(identity=None, suffix=''):
     global _identity, _suffix
     _identity = identity
@@ -337,10 +406,24 @@ def prepare_identity(args, *, suffix: str, observed_trials=None) -> dict:
         if getattr(args, field, prov[field]) != prov[field]:
             raise RuntimeError(f'PICS v4 frozen target participant range mismatch: {field}')
     train, val = observed_trials if observed_trials is not None else observed_cohort(target, prov['participant_ids'], local_dataset=getattr(args, 'local_dataset', None))
-    from utils.teh.t_pics_gated_transfer import default_seed_path
-    seed_path = REPO / default_seed_path(target)
-    if getattr(args, 'seed_path', None) and sha(Path(args.seed_path)) != sha(seed_path):
-        raise RuntimeError('PICS v4 neutral seed override forbidden')
+    from utils.teh.t_pics_gated_transfer import biased_seed_path, default_seed_path
+    neutral_seed = REPO / default_seed_path(target)
+    requested = getattr(args, 'seed_path', None)
+    requested_path = Path(requested) if requested else neutral_seed
+    if not requested_path.is_absolute():
+        requested_path = REPO / requested_path
+    if TRANSFER_PROFILE == 'biased_p0':
+        expected_biased = REPO / biased_seed_path(target)
+        if sha(requested_path) != sha(expected_biased):
+            raise RuntimeError(
+                'biased_p0 requires the action0-bias09 seed program '
+                f'(expected {expected_biased}, got {requested_path})'
+            )
+        seed_path = requested_path
+    else:
+        if requested and sha(requested_path) != sha(neutral_seed):
+            raise RuntimeError('PICS v4 neutral seed override forbidden')
+        seed_path = neutral_seed
     identity = {
         'schema': 'pics_v4_transfer_identity_v1', 'mode': mode, 'kind': KINDS[mode], 'target': target,
         'source': resolve_source(target, config_path=args.t_pics_source_config),
@@ -355,6 +438,9 @@ def prepare_identity(args, *, suffix: str, observed_trials=None) -> dict:
         'schedule': {'population_iters': 10, 'candidates': 10, 'exploration': 50, 'participant_iters': 10, 'sample_size': 8, 'elite_pool_cap': 50, 'n_eval_seeds': 1, 'mdl_lambda': 0, 'refinement': False, 'early_stop': False, 'failover': False, 'input_tokens': 15360, 'output_tokens': 1024, 'context_tokens': 16384, 'parent_chars': 5000},
         'method_code_sha256': {p: sha(REPO / p) for p in ('teh.py', 'utils/teh/pics_v4_transfer.py', 'utils/teh/pics_v4.py', 'utils/teh/pics_v4_panels.py', 'utils/teh/pics_aamas_v0.py', 'utils/teh/explore_source_prompt.py', 'utils/teh/prompt_sanitize.py', 'utils/teh/prompt_snapshots.py', 'utils/teh/aamas_v0_lossless_trials.py', 'utils/teh/elite_sha.py', 'utils/teh/t_pics_gated_transfer.py', 'utils/teh/teh_runtime.py', 'utils/teh/pics_v4_dry_run.py', 'utils/teh_transfer/prompts.py', 'utils/teh/limited_data_protocol.py', 'utils/teh/limited_data_registry.py', 'analysis/config/teh_datasets.yaml', 'prompts/teh/additional_prompt/pics_v4_uniform_additional_prompt_v8.txt', 'cluster/v0/ours/main/aamas_v0/_fill.sh', 'cluster/v0/ours/main/aamas_v0/job_track_h100.sh')},
     }
+    if TRANSFER_PROFILE == 'biased_p0':
+        identity['seed_program_variant'] = BIASED_P0_SEED_VARIANT
+        identity['transfer_profile'] = 'biased_p0'
     from utils.teh.pics_v4_recovery import method_identity_hashes
     identity['method_code_sha256'] = method_identity_hashes(identity['method_code_sha256'], mode=mode)
     configure_identity(identity, suffix)

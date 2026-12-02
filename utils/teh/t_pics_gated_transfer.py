@@ -1204,6 +1204,14 @@ def default_seed_path(dataset: str) -> str:
     return "persona_code_example/te_vanilla/choices13k.py"
 
 
+def biased_seed_path(dataset: str) -> str:
+    """Action-0 bias (0.9) seed used only by the biased_p0 / init-variant experiment."""
+    alias = normalize_t_pics_dataset(dataset)
+    if alias in {"steyvers_2009_bandit", "13schulz2020finding"}:
+        return "persona_code_example/teh/categorical_action0_bias09.py"
+    return "persona_code_example/te_vanilla/choices13k_action0_bias09.py"
+
+
 def job_output_root(
     target: str,
     *,

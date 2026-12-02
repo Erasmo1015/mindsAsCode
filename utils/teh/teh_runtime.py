@@ -1152,6 +1152,13 @@ def setup_teh_run_prompts(
     )
     print(f"[TEH] Appended deterministic runtime contract -> {infer_path}")
 
+    # Optional desc-profile only: replace with frozen official target-only infer
+    # bytes so blank-line drift does not break transfer preflight/completion.
+    # No-op for main / seed1 / seed2 / init-variant profiles.
+    from utils.teh.pics_v4_transfer import maybe_install_frozen_target_infer_prompt
+
+    maybe_install_frozen_target_infer_prompt(prompts_dir, dataset_alias)
+
     shutil.copy2(BASE_REFINE_PROMPT, prompts_dir / "refine.txt")
     seed_src = seed_program_path.expanduser().resolve()
     if not seed_src.is_file():

@@ -17172,7 +17172,9 @@ def main():
             "With --pics_aamas_v0_track_mode target_only, run only the 10-iteration "
             "population bank and stop after target_population/control/STAGE_COMPLETE.json. "
             "Requires --n_iterations 0 and --explore_candidates 0. Does not run "
-            "exploration or participant evolution."
+            "exploration or participant evolution. Under --pics_v4 this is refused on "
+            "the main track; allowed for ablations D/E and the biased_p0 "
+            "initial_program_variant (job_biasedp0_* / PICS_V4_ALLOW_POPULATION_BANK_ONLY)."
         ),
     )
     parser.add_argument(
@@ -17839,12 +17841,17 @@ def main():
 
         set_pics_run_seeds(run_seed=int(args.pics_run_seed), split_seed=int(args.split_seed))
     bank_only = bool(getattr(args, "pics_aamas_v0_population_bank_only", False))
-    if pics_v4_on and bank_only and getattr(args, "pics_v4_ablation", None) not in {"D", "E"}:
-        print(
-            "Error: --pics_v4 runs the complete target-only pipeline and refuses "
-            "--pics_aamas_v0_population_bank_only."
-        )
-        return
+    if pics_v4_on and bank_only:
+        from utils.teh.pics_v4_ablation import allows_population_bank_only
+
+        if not allows_population_bank_only(args):
+            print(
+                "Error: --pics_v4 runs the complete target-only pipeline and refuses "
+                "--pics_aamas_v0_population_bank_only "
+                "(allowed for ablations D/E and biased_p0 / initial_program_variant)."
+            )
+            return
+
     if bank_only and aamas_v0_mode != "target_only":
         print(
             "Error: --pics_aamas_v0_population_bank_only requires "
@@ -18213,6 +18220,14 @@ def main():
                         / aamas_v0_mode
                         / 'PREFLIGHT.json'
                     )
+                elif profile == 'desc':
+                    # Description-based map: separate CPU certificate (not main Occ-EB).
+                    certificate = (
+                        _REPO_ROOT
+                        / 'analysis_2026Sep/Codex/Oct5/others/desc_source_selection'
+                        / aamas_v0_mode
+                        / 'PREFLIGHT.json'
+                    )
                 else:
                     certificate = (
                         _REPO_ROOT
@@ -18231,7 +18246,9 @@ def main():
                 for role in ('control', 'transfer'):
                     assert_arm_resume(Path(args.output_dir) / 'target_population' / role, role=role)
                 # Main recovery replay is scoped to the eight official job_* ids only.
-                if aamas_v0_mode == 'transfer_based_only' and TRANSFER_PROFILE not in {'seed1', 'seed2'}:
+                if aamas_v0_mode == 'transfer_based_only' and TRANSFER_PROFILE not in {
+                    'seed1', 'seed2', 'desc', 'biased_p0',
+                }:
                     from utils.teh.pics_v4_recovery import activate
                     activate(sys.modules[__name__], args.output_dir, target=str(args.dataset), mode=aamas_v0_mode)
                 if mat_target and mat_transfer:

@@ -1,3 +1,4 @@
+- Nov21 biased-P0 init variant: profile `biased_p0` + bias09 seeds; bank-only allow; `_fill.sh`/`teh.py` biased_p0 allowlists (main recovery not activated); chained seal→xfer→gate `…/submit_seal_transfer_gate_chained.sh` (`STATUS.md`).
 - Oct7 rest5 annotation ledger: `analysis_2026Sep/Codex/Oct6/others/selected_participant_provenance/selected_track_ledger_rest5.json` SHA `d51410e144ab479110ad83ff469396d54d1b57497db8ef98b1c77309699bebe2` (Choice13k transfer job_314222; Hilbig/Badham target job_312024; Steyvers target job_311671; Schulz target job_311673). 14:02 ten-dataset ledger unchanged.
 
 Local vLLM mode
@@ -832,5 +833,19 @@ AAMAS v0 MEM discovery/provenance adapter: `analysis/mem/aamas_v0_mem.py`. Audit
 - Nov21 llm-seed=2 transfer_based_only submitted: jobs **372770–372777** (`job_llmseed2_*`); map/sources/PREFLIGHT under seed-2 trees only (main freeze untouched).
 - Nov21 AAMAS rebuttal compute/feasibility collect (read-only): CPU job **373367** → `analysis_2026Sep/Sep30_pics_v4/others/rebuttal_compute_feasibility/` (from official_gate `dataset_results.csv`; method untouched).
 - Nov21 feasibility v2 (unique SHA + gate-selected only): `…/2026Nov/Nov21_rebuttal/others/compute_feasibility/` via `job_rebuttal_compute_feasibility_v2.sh` (read-only; corrects invalid over-count).
+- Nov21 seed2 PREFLIGHT regen after method-hash drift; recovery jobs **374016–374018** (Peterson/Badham/Schulz); packs 5/6/8 left running.
+- Nov22 desc-source transfer: jobs 374905–374918 failed on main PREFLIGHT map-SHA; fix = desc cert under `Codex/Oct5/others/desc_source_selection/` + teh.py profile wiring; resubmit **374950–374957**; see `…/description_based_source_selection/others/transfer_resubmit/STATUS.md`.
+- Nov23 desc-source transfer **374950–374957** all COMPLETED; results vs Occ-EB in `…/description_based_source_selection/others/transfer_results/RESULTS.md`.
 - Nov21 gate-selected test-trial counts (per-task median/range): `…/2026Nov/Nov21_rebuttal/others/test_trial_counts/` from `limited_data_manifest.jsonl` (read-only; matches official_gate ledger).
+- Nov21 gate-selected program complexity (LOC / if-AST, 423/423): `…/2026Nov/Nov21_rebuttal/others/program_complexity/` from `best_program.py` (read-only; per-participant).
 - Oct6 records: population job 312849 completed Bergert and Speekenbrink 100/100. Ten-dataset participant certificate is unchanged. `analysis_2026Sep/Sep30_pics_v4/mem/population_final/ANNOTATION_JOBS.md`.
+
+## Research Integrity and Transparency -- Important for all coding agents (Dec 2 2026):  
+
+- Do not silently alter the research methodology, training objectives, reward functions, evaluation metrics, dataset splits or experimental configurations.
+- Do not introduce undocumented constraints or substitute a different algorithm without explicit approval.
+- If a requested task cannot be completed, explain the limitation directly rather than silently implementing a weaker alternative.
+- Clearly report any known model fallback, refusal, incomplete implementation or deviation from the requested methodology.
+- Verify implementation correctness through appropriate tests and reproducible experiments.
+- Report negative results and implementation failures accurately.
+- Ensure that important implementation decisions can be independently reviewed by another researcher or coding agent.

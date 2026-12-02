@@ -78,6 +78,15 @@ SPECS = {
     },
 }
 
+# Bank-only under --pics_v4 is refused on the main track. Exceptions:
+#   D/E  — source-population stage of A–E ablations (--pics_v4_ablation)
+#   biased_p0 — Nov21 initial-program variant (not an A–E KIND; detected below)
+POPULATION_BANK_ONLY_ALLOWED_ABLATIONS = frozenset({"D", "E"})
+BIASED_P0_JOB_PREFIX = "job_biasedp0_"
+BIASED_P0_PROFILE_ALIASES = frozenset(
+    {"biased_p0", "biased-p0", "init_variant", "action0_bias", "action0-bias"}
+)
+
 _CURRENT: Optional[dict] = None
 
 
@@ -98,6 +107,32 @@ def current_ablation() -> Optional[dict]:
 
 def omit_uniform_block() -> bool:
     return bool(_CURRENT and _CURRENT.get("omit_uniform"))
+
+
+def is_biased_p0_run(args: Any = None) -> bool:
+    """True for the Nov21 initial-program / action0-bias experiment."""
+    init = (os.environ.get("PICS_V4_INIT_VARIANT") or "").strip().lower()
+    if init in {"1", "true", "yes", "biased_p0", "init_variant"}:
+        return True
+    profile = (os.environ.get("PICS_V4_TRANSFER_PROFILE") or "").strip().lower()
+    if profile in BIASED_P0_PROFILE_ALIASES:
+        return True
+    out = ""
+    if args is not None:
+        out = str(getattr(args, "output_dir", "") or "")
+    if not out:
+        out = str(os.environ.get("OUT_DIR") or "")
+    return BIASED_P0_JOB_PREFIX in out.replace("\\", "/")
+
+
+def allows_population_bank_only(args: Any = None) -> bool:
+    """PICS v4 refuses bank-only except D/E and the biased_p0 init variant."""
+    label = getattr(args, "pics_v4_ablation", None) if args is not None else None
+    if label in POPULATION_BANK_ONLY_ALLOWED_ABLATIONS:
+        return True
+    if os.environ.get("PICS_V4_ALLOW_POPULATION_BANK_ONLY") == "1":
+        return True
+    return is_biased_p0_run(args)
 
 
 def _base_window_fresh(iteration_step: int, fresh_n_max: int, n_candidates: int) -> int:
